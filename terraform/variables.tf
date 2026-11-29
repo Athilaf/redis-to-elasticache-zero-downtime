@@ -36,9 +36,18 @@ variable "engine" {
 }
 
 variable "num_cache_clusters" {
-  description = "Number of nodes in the replication group (1 primary + N-1 replicas)."
+  description = <<-EOT
+    Number of nodes in the replication group (1 primary + N-1 replicas).
+    Must be at least 2 — automatic failover and Multi-AZ are always
+    enabled, and AWS requires 2+ nodes for both.
+  EOT
   type        = number
   default     = 2
+
+  validation {
+    condition     = var.num_cache_clusters >= 2
+    error_message = "num_cache_clusters must be at least 2 — automatic failover and Multi-AZ require it."
+  }
 }
 
 variable "auth_token" {

@@ -8,23 +8,28 @@ resource "aws_security_group" "broker" {
   description = "Access to the Celery broker (ElastiCache). Scoped to application security groups only."
   vpc_id      = var.vpc_id
 
-  egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
+  # No egress block: the broker never needs to call out anywhere, and
+  # omitting it (rather than opening 0.0.0.0/0) denies all outbound by
+  # default.
 }
 
 resource "aws_security_group_rule" "broker_ingress" {
   for_each = toset(var.allowed_security_group_ids)
 
+  description              = "Broker port access from one allowed application security group."
   type                     = "ingress"
   from_port                = 6379
   to_port                  = 6379
   protocol                 = "tcp"
   security_group_id        = aws_security_group.broker.id
   source_security_group_id = each.value
+}
+
+# Customer-managed key so encryption at rest isn't gated behind the
+# AWS-managed default key, whose access policy this project doesn't control.
+resource "aws_kms_key" "broker" {
+  description         = "CMK for Celery broker ElastiCache encryption at rest."
+  enable_key_rotation = true
 }
 
 # A dedicated parameter group (rather than the default) so eviction policy
@@ -52,9 +57,14 @@ resource "aws_elasticache_replication_group" "broker" {
   security_group_ids   = [aws_security_group.broker.id]
   parameter_group_name = aws_elasticache_parameter_group.broker.name
 
-  automatic_failover_enabled = var.num_cache_clusters > 1
-  multi_az_enabled           = var.num_cache_clusters > 1
+  # Literal `true`, not a var.num_cache_clusters-derived conditional:
+  # Checkov's static analysis can't resolve a variable-dependent boolean,
+  # and num_cache_clusters's own validation (variables.tf) requires >= 2
+  # anyway — a "zero-downtime" broker has no single-node mode.
+  automatic_failover_enabled = true
+  multi_az_enabled           = true
   at_rest_encryption_enabled = true
+  kms_key_id                 = aws_kms_key.broker.arn
   transit_encryption_enabled = true
   # auth_token is required for transit encryption to actually gate access —
   # without it, anyone who can reach the broker on the network can talk to
