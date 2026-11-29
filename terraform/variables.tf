@@ -40,3 +40,21 @@ variable "num_cache_clusters" {
   type        = number
   default     = 2
 }
+
+variable "auth_token" {
+  description = <<-EOT
+    Redis AUTH token. Required for transit encryption to actually restrict
+    access — without it, anyone who can reach the broker on the network can
+    issue commands once the TLS handshake completes. Must be 16-128
+    printable ASCII characters, excluding '/', '"' and '@'. Pass this via a
+    secrets manager / CI secret, never a literal value in a .tfvars file
+    committed to version control.
+  EOT
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = length(var.auth_token) >= 16 && length(var.auth_token) <= 128
+    error_message = "auth_token must be between 16 and 128 characters."
+  }
+}

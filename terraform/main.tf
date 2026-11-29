@@ -53,6 +53,11 @@ resource "aws_elasticache_replication_group" "broker" {
   parameter_group_name = aws_elasticache_parameter_group.broker.name
 
   automatic_failover_enabled = var.num_cache_clusters > 1
+  multi_az_enabled           = var.num_cache_clusters > 1
   at_rest_encryption_enabled = true
   transit_encryption_enabled = true
+  # auth_token is required for transit encryption to actually gate access —
+  # without it, anyone who can reach the broker on the network can talk to
+  # it in the clear once the TLS handshake completes.
+  auth_token = var.auth_token
 }
