@@ -1,3 +1,5 @@
+data "aws_caller_identity" "current" {}
+
 resource "aws_elasticache_subnet_group" "broker" {
   name       = "${var.name}-subnet-group"
   subnet_ids = var.subnet_ids
@@ -30,6 +32,21 @@ resource "aws_security_group_rule" "broker_ingress" {
 resource "aws_kms_key" "broker" {
   description         = "CMK for Celery broker ElastiCache encryption at rest."
   enable_key_rotation = true
+
+  # Explicit policy (account root only, no wildcard principal) rather than
+  # relying on the implicit default key policy.
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "EnableAccountRootFullAccess"
+        Effect    = "Allow"
+        Principal = { AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root" }
+        Action    = "kms:*"
+        Resource  = "*"
+      }
+    ]
+  })
 }
 
 # A dedicated parameter group (rather than the default) so eviction policy
